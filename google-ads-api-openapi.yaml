@@ -1,0 +1,990 @@
+openapi: 3.0.3
+info:
+  title: Google Ads API (Read-Only)
+  description: |
+    Read-only OpenAPI specification for the Google Ads API v20, generated from
+    official Google proto definitions at github.com/googleapis/googleapis.
+
+    ## Authentication
+    All requests require:
+    - `Authorization: Bearer {oauth2_access_token}` — OAuth 2.0 token with `https://www.googleapis.com/auth/adwords` scope
+    - `developer-token: {your_developer_token}` — Your 22-character Google Ads developer token
+
+    ## Primary Query Pattern
+    The Google Ads API uses Google Ads Query Language (GAQL) for all data retrieval.
+    Use the `/search` endpoint with a GAQL query to retrieve campaigns, ad groups,
+    ads, keywords, metrics, and any other resource.
+
+    ### Example GAQL queries:
+    - Campaigns: `SELECT campaign.id, campaign.name, campaign.status, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE segments.date DURING LAST_30_DAYS`
+    - Ad groups: `SELECT ad_group.id, ad_group.name, ad_group.status, metrics.impressions FROM ad_group`
+    - Keywords: `SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, metrics.impressions FROM ad_group_criterion WHERE ad_group_criterion.type = 'KEYWORD'`
+    - Search terms: `SELECT search_term_view.search_term, metrics.impressions, metrics.clicks FROM search_term_view`
+  version: "20"
+  contact:
+    name: Google Ads API
+    url: https://developers.google.com/google-ads/api
+
+servers:
+  - url: https://googleads.googleapis.com
+    description: Google Ads API production server
+
+security:
+  - oauth2: []
+
+paths:
+  /v20/customers:listAccessibleCustomers:
+    get:
+      operationId: listAccessibleCustomers
+      summary: List accessible customers
+      description: |
+        Returns the list of Google Ads customer IDs and resource names accessible
+        to the authenticated user. Use this to discover which customer IDs you
+        can query.
+      tags:
+        - Customers
+      parameters:
+        - $ref: '#/components/parameters/developerToken'
+        - $ref: '#/components/parameters/loginCustomerId'
+      responses:
+        '200':
+          description: List of accessible customer resource names
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListAccessibleCustomersResponse'
+              example:
+                resourceNames:
+                  - customers/1234567890
+                  - customers/9876543210
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /v20/customers/{customerId}/googleAds:search:
+    post:
+      operationId: searchGoogleAds
+      summary: Search using GAQL
+      description: |
+        Execute a Google Ads Query Language (GAQL) query to retrieve any resource,
+        metric, or segment data. This is the primary read endpoint for all campaign
+        data, performance metrics, keywords, ads, and more.
+
+        ### Queryable resources include:
+        - `campaign` — campaigns and campaign budgets
+        - `ad_group` — ad groups
+        - `ad_group_ad` — ads within ad groups
+        - `ad_group_criterion` — keywords and other targeting criteria
+        - `search_term_view` — search terms report
+        - `campaign_criterion` — campaign-level targeting
+        - `geographic_view` — performance by geography
+        - `keyword_view` — keyword performance
+        - `customer` — account-level data
+        - `change_event` — change history
+
+        ### Available metrics:
+        `metrics.impressions`, `metrics.clicks`, `metrics.cost_micros`,
+        `metrics.conversions`, `metrics.ctr`, `metrics.average_cpc`,
+        `metrics.search_impression_share`, `metrics.quality_score`, and many more.
+
+        ### Date segmentation:
+        Use `WHERE segments.date DURING LAST_30_DAYS` or `segments.date BETWEEN '2024-01-01' AND '2024-01-31'`
+      tags:
+        - Search
+      parameters:
+        - $ref: '#/components/parameters/customerId'
+        - $ref: '#/components/parameters/developerToken'
+        - $ref: '#/components/parameters/loginCustomerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchGoogleAdsRequest'
+            examples:
+              campaigns:
+                summary: Get campaign performance
+                value:
+                  query: "SELECT campaign.id, campaign.name, campaign.status, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE segments.date DURING LAST_30_DAYS ORDER BY metrics.impressions DESC"
+              keywords:
+                summary: Get keyword performance
+                value:
+                  query: "SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.status, metrics.impressions, metrics.clicks, metrics.average_cpc FROM ad_group_criterion WHERE ad_group_criterion.type = 'KEYWORD' AND segments.date DURING LAST_30_DAYS"
+              search_terms:
+                summary: Get search terms report
+                value:
+                  query: "SELECT search_term_view.search_term, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM search_term_view WHERE segments.date DURING LAST_30_DAYS ORDER BY metrics.cost_micros DESC"
+              ad_performance:
+                summary: Get ad performance
+                value:
+                  query: "SELECT ad_group_ad.ad.id, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.status, metrics.impressions, metrics.clicks, metrics.ctr FROM ad_group_ad WHERE segments.date DURING LAST_30_DAYS"
+      responses:
+        '200':
+          description: Query results with pagination support
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchGoogleAdsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /v20/customers/{customerId}/googleAds:searchStream:
+    post:
+      operationId: searchGoogleAdsStream
+      summary: Search using GAQL (streaming)
+      description: |
+        Execute a GAQL query and stream results. Useful for large result sets.
+        Returns a stream of SearchGoogleAdsStreamResponse objects, one per chunk.
+        Use `/search` for most use cases; use this for very large queries.
+      tags:
+        - Search
+      parameters:
+        - $ref: '#/components/parameters/customerId'
+        - $ref: '#/components/parameters/developerToken'
+        - $ref: '#/components/parameters/loginCustomerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchGoogleAdsStreamRequest'
+      responses:
+        '200':
+          description: Streamed query results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchGoogleAdsStreamResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v20/customers/{customerId}:generateKeywordIdeas:
+    post:
+      operationId: generateKeywordIdeas
+      summary: Generate keyword ideas
+      description: |
+        Generate keyword ideas based on seed keywords, URLs, or a combination.
+        Returns keyword suggestions with historical metrics including avg. monthly
+        searches, competition level, and suggested bid.
+      tags:
+        - Keyword Planning
+      parameters:
+        - $ref: '#/components/parameters/customerId'
+        - $ref: '#/components/parameters/developerToken'
+        - $ref: '#/components/parameters/loginCustomerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateKeywordIdeasRequest'
+            examples:
+              seed_keywords:
+                summary: Generate ideas from seed keywords
+                value:
+                  language: "languageConstants/1000"
+                  geoTargetConstants:
+                    - "geoTargetConstants/2840"
+                  keywordSeed:
+                    keywords:
+                      - "mcp gateway"
+                      - "api gateway"
+                  keywordPlanNetwork: "GOOGLE_SEARCH"
+      responses:
+        '200':
+          description: Keyword ideas with historical metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateKeywordIdeasResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v20/customers/{customerId}:generateKeywordHistoricalMetrics:
+    post:
+      operationId: generateKeywordHistoricalMetrics
+      summary: Get historical metrics for keywords
+      description: |
+        Returns historical metrics (avg. monthly searches, competition, CPC range)
+        for a list of provided keywords. Useful for validating keyword volume
+        before adding them to campaigns.
+      tags:
+        - Keyword Planning
+      parameters:
+        - $ref: '#/components/parameters/customerId'
+        - $ref: '#/components/parameters/developerToken'
+        - $ref: '#/components/parameters/loginCustomerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateKeywordHistoricalMetricsRequest'
+            example:
+              keywords:
+                - "mcp gateway"
+                - "mcp server"
+                - "api gateway security"
+              language: "languageConstants/1000"
+              geoTargetConstants:
+                - "geoTargetConstants/2840"
+              keywordPlanNetwork: "GOOGLE_SEARCH"
+      responses:
+        '200':
+          description: Historical metrics per keyword
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateKeywordHistoricalMetricsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v20/geoTargetConstants:suggest:
+    post:
+      operationId: suggestGeoTargetConstants
+      summary: Suggest geo target constants
+      description: |
+        Returns geo target constant suggestions by location name. Use to find the
+        correct `geoTargetConstants` resource name for targeting specific countries,
+        regions, cities, or DMAs in keyword planning and campaigns.
+      tags:
+        - Geo Targeting
+      parameters:
+        - $ref: '#/components/parameters/developerToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuggestGeoTargetConstantsRequest'
+            example:
+              locale: "en"
+              countryCode: "US"
+              locationNames:
+                names:
+                  - "San Francisco"
+                  - "New York"
+      responses:
+        '200':
+          description: Geo target constant suggestions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestGeoTargetConstantsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://accounts.google.com/o/oauth2/auth
+          tokenUrl: https://oauth2.googleapis.com/token
+          scopes:
+            https://www.googleapis.com/auth/adwords: Access Google Ads accounts
+
+  parameters:
+    customerId:
+      name: customerId
+      in: path
+      required: true
+      description: The Google Ads customer ID (without hyphens), e.g. `1234567890`
+      schema:
+        type: string
+      example: "1234567890"
+
+    developerToken:
+      name: developer-token
+      in: header
+      required: true
+      description: Your 22-character Google Ads API developer token
+      schema:
+        type: string
+
+    loginCustomerId:
+      name: login-customer-id
+      in: header
+      required: false
+      description: |
+        Required when accessing a client account through a manager (MCC) account.
+        Set to the manager account customer ID.
+      schema:
+        type: string
+
+  schemas:
+    ListAccessibleCustomersResponse:
+      type: object
+      description: Response containing resource names of accessible customer accounts
+      properties:
+        resourceNames:
+          type: array
+          description: Resource names of customers accessible to the authenticated user
+          items:
+            type: string
+            example: customers/1234567890
+
+    SearchGoogleAdsRequest:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          description: |
+            Required. A Google Ads Query Language (GAQL) query string.
+            See https://developers.google.com/google-ads/api/docs/query/overview
+          example: "SELECT campaign.id, campaign.name, metrics.impressions FROM campaign WHERE segments.date DURING LAST_30_DAYS"
+        pageToken:
+          type: string
+          description: |
+            Token for retrieving a specific page of results. Use the `nextPageToken`
+            from a previous response.
+        validateOnly:
+          type: boolean
+          description: If true, validates the request without executing it
+          default: false
+        searchSettings:
+          $ref: '#/components/schemas/SearchSettings'
+
+    SearchSettings:
+      type: object
+      description: Settings that control search behavior and result format
+      properties:
+        returnTotalResultsCount:
+          type: boolean
+          description: If true, returns the total count of results matching the query
+          default: false
+        summaryRowSetting:
+          type: string
+          description: Controls whether a summary row is included in results
+          enum:
+            - UNSPECIFIED
+            - UNKNOWN
+            - NO_SUMMARY_ROW
+            - SUMMARY_ROW_WITH_RESULTS
+            - SUMMARY_ROW_ONLY
+
+    SearchGoogleAdsResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          description: Rows matching the GAQL query
+          items:
+            $ref: '#/components/schemas/GoogleAdsRow'
+        nextPageToken:
+          type: string
+          description: Token to retrieve the next page of results. Empty if this is the last page.
+        totalResultsCount:
+          type: string
+          format: int64
+          description: Total number of rows matching the query (ignoring LIMIT clause). Only present if `returnTotalResultsCount` was true.
+        fieldMask:
+          type: string
+          description: FieldMask representing which fields were requested
+        summaryRow:
+          $ref: '#/components/schemas/GoogleAdsRow'
+
+    SearchGoogleAdsStreamRequest:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          description: Required. A GAQL query string.
+        summaryRowSetting:
+          type: string
+          enum:
+            - NO_SUMMARY_ROW
+            - SUMMARY_ROW_WITH_RESULTS
+            - SUMMARY_ROW_ONLY
+
+    SearchGoogleAdsStreamResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GoogleAdsRow'
+        fieldMask:
+          type: string
+        summaryRow:
+          $ref: '#/components/schemas/GoogleAdsRow'
+        requestId:
+          type: string
+
+    GoogleAdsRow:
+      type: object
+      description: |
+        A single row of GAQL query results. Fields are populated based on what
+        was requested in the SELECT clause. Each field corresponds to a Google
+        Ads resource, metric, or segment.
+      properties:
+        campaign:
+          $ref: '#/components/schemas/Campaign'
+        adGroup:
+          $ref: '#/components/schemas/AdGroup'
+        adGroupAd:
+          $ref: '#/components/schemas/AdGroupAd'
+        adGroupCriterion:
+          $ref: '#/components/schemas/AdGroupCriterion'
+        customer:
+          $ref: '#/components/schemas/Customer'
+        metrics:
+          $ref: '#/components/schemas/Metrics'
+        segments:
+          $ref: '#/components/schemas/Segments'
+
+    Campaign:
+      type: object
+      description: A Google Ads campaign
+      properties:
+        resourceName:
+          type: string
+          example: customers/1234567890/campaigns/111222333
+        id:
+          type: string
+          format: int64
+        name:
+          type: string
+        status:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, ENABLED, PAUSED, REMOVED]
+        advertisingChannelType:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, SEARCH, DISPLAY, SHOPPING, HOTEL, VIDEO, MULTI_CHANNEL, LOCAL, SMART, PERFORMANCE_MAX, DEMAND_GEN]
+        biddingStrategyType:
+          type: string
+        budget:
+          type: string
+          description: Resource name of the campaign budget
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        optimizationScore:
+          type: number
+          format: double
+        labels:
+          type: array
+          items:
+            type: string
+
+    AdGroup:
+      type: object
+      description: A Google Ads ad group
+      properties:
+        resourceName:
+          type: string
+          example: customers/1234567890/adGroups/444555666
+        id:
+          type: string
+          format: int64
+        name:
+          type: string
+        status:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, ENABLED, PAUSED, REMOVED]
+        type:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, SEARCH_STANDARD, DISPLAY_STANDARD, SHOPPING_PRODUCT_ADS, SHOPPING_SHOWCASE_ADS, HOTEL_ADS, SHOPPING_SMART_ADS, VIDEO_BUMPER, VIDEO_TRUE_VIEW_IN_STREAM, VIDEO_TRUE_VIEW_IN_DISPLAY, VIDEO_NON_SKIPPABLE_IN_STREAM, VIDEO_OUTSTREAM, SEARCH_DYNAMIC_ADS, SHOPPING_COMPARISON_LISTING_ADS, PROMOTED_HOTEL_ADS, VIDEO_RESPONSIVE, VIDEO_EFFICIENT_REACH, SMART_CAMPAIGN_ADS, TRAVEL_ADS]
+        cpcBidMicros:
+          type: string
+          format: int64
+          description: Maximum CPC bid in micros (1/1,000,000 of the account currency)
+        campaign:
+          type: string
+          description: Resource name of the parent campaign
+
+    AdGroupAd:
+      type: object
+      description: An ad within an ad group
+      properties:
+        resourceName:
+          type: string
+        status:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, ENABLED, PAUSED, REMOVED]
+        ad:
+          type: object
+          properties:
+            id:
+              type: string
+              format: int64
+            type:
+              type: string
+            finalUrls:
+              type: array
+              items:
+                type: string
+            responsiveSearchAd:
+              type: object
+              properties:
+                headlines:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                      pinnedField:
+                        type: string
+                descriptions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                      pinnedField:
+                        type: string
+
+    AdGroupCriterion:
+      type: object
+      description: A targeting criterion (keyword, audience, etc.) within an ad group
+      properties:
+        resourceName:
+          type: string
+        criterionId:
+          type: string
+          format: int64
+        status:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, ENABLED, PAUSED, REMOVED]
+        type:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, KEYWORD, PLACEMENT, MOBILE_APP_CATEGORY, MOBILE_APPLICATION, DEVICE, LOCATION, LISTING_GROUP, AD_SCHEDULE, AGE_RANGE, GENDER, INCOME_RANGE, PARENTAL_STATUS, YOUTUBE_VIDEO, YOUTUBE_CHANNEL, USER_LIST, PROXIMITY, TOPIC, LISTING_SCOPE, LANGUAGE, IP_BLOCK, CONTENT_LABEL, CARRIER, USER_INTEREST, WEBPAGE, OPERATING_SYSTEM_VERSION, APP_PAYMENT_MODEL, MOBILE_DEVICE, CUSTOM_AFFINITY, CUSTOM_INTENT, LOCATION_GROUP, CUSTOM_AUDIENCE, COMBINED_AUDIENCE, AUDIENCE, LOCATION, BRAND]
+        keyword:
+          type: object
+          properties:
+            text:
+              type: string
+              description: The keyword text
+            matchType:
+              type: string
+              enum: [UNSPECIFIED, UNKNOWN, EXACT, PHRASE, BROAD]
+        cpcBidMicros:
+          type: string
+          format: int64
+        qualityInfo:
+          type: object
+          properties:
+            qualityScore:
+              type: integer
+            creativeQualityScore:
+              type: string
+            postClickQualityScore:
+              type: string
+            searchPredictedCtr:
+              type: string
+
+    Customer:
+      type: object
+      description: A Google Ads customer account
+      properties:
+        resourceName:
+          type: string
+          example: customers/1234567890
+        id:
+          type: string
+          format: int64
+        descriptiveName:
+          type: string
+        currencyCode:
+          type: string
+          example: USD
+        timeZone:
+          type: string
+          example: America/Los_Angeles
+        status:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, ENABLED, CANCELED, SUSPENDED, CLOSED]
+        manager:
+          type: boolean
+          description: Whether this account is a manager (MCC) account
+
+    Metrics:
+      type: object
+      description: |
+        Performance metrics. All monetary values are in micros (1/1,000,000 of
+        the account currency). For example, cost_micros of 1,000,000 = $1.00.
+      properties:
+        impressions:
+          type: string
+          format: int64
+        clicks:
+          type: string
+          format: int64
+        costMicros:
+          type: string
+          format: int64
+          description: Total cost in micros
+        conversions:
+          type: number
+          format: double
+        conversionsValue:
+          type: number
+          format: double
+        ctr:
+          type: number
+          format: double
+          description: Click-through rate (clicks / impressions)
+        averageCpc:
+          type: string
+          format: int64
+          description: Average cost-per-click in micros
+        averageCpm:
+          type: string
+          format: int64
+          description: Average cost-per-thousand-impressions in micros
+        searchImpressionShare:
+          type: number
+          format: double
+          description: Search impression share (0.0 to 1.0)
+        searchTopImpressionShare:
+          type: number
+          format: double
+        searchAbsoluteTopImpressionShare:
+          type: number
+          format: double
+        costPerConversion:
+          type: string
+          format: int64
+        conversionRate:
+          type: number
+          format: double
+        valuePerConversion:
+          type: number
+          format: double
+        allConversions:
+          type: number
+          format: double
+        allConversionsValue:
+          type: number
+          format: double
+        videoViews:
+          type: string
+          format: int64
+        averageCpv:
+          type: string
+          format: int64
+
+    Segments:
+      type: object
+      description: Segments used to split metrics in query results
+      properties:
+        date:
+          type: string
+          format: date
+          description: Date segment (YYYY-MM-DD)
+        week:
+          type: string
+          format: date
+        month:
+          type: string
+          format: date
+        quarter:
+          type: string
+        year:
+          type: integer
+        dayOfWeek:
+          type: string
+          enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+        device:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, MOBILE, TABLET, DESKTOP, CONNECTED_TV, OTHER]
+        adNetworkType:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, SEARCH, SEARCH_PARTNERS, CONTENT, MIXED]
+        conversionActionName:
+          type: string
+        keyword:
+          type: object
+          properties:
+            info:
+              type: object
+              properties:
+                text:
+                  type: string
+                matchType:
+                  type: string
+
+    GenerateKeywordIdeasRequest:
+      type: object
+      description: Request to generate keyword ideas
+      properties:
+        language:
+          type: string
+          description: Resource name of the language. e.g. `languageConstants/1000` for English
+          example: "languageConstants/1000"
+        geoTargetConstants:
+          type: array
+          description: Geo target resource names. e.g. `geoTargetConstants/2840` for USA
+          items:
+            type: string
+          example: ["geoTargetConstants/2840"]
+        keywordPlanNetwork:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, GOOGLE_SEARCH, GOOGLE_SEARCH_AND_PARTNERS]
+          default: GOOGLE_SEARCH
+        keywordSeed:
+          type: object
+          description: Seed keywords to generate ideas from
+          properties:
+            keywords:
+              type: array
+              items:
+                type: string
+        urlSeed:
+          type: object
+          description: Seed URL to generate ideas from (alternative to keywordSeed)
+          properties:
+            url:
+              type: string
+        keywordAndUrlSeed:
+          type: object
+          description: Both seed keywords and URL
+          properties:
+            url:
+              type: string
+            keywords:
+              type: array
+              items:
+                type: string
+        includeAdultKeywords:
+          type: boolean
+          default: false
+
+    GenerateKeywordIdeasResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+                description: The keyword text
+              keywordIdeaMetrics:
+                type: object
+                properties:
+                  avgMonthlySearches:
+                    type: string
+                    format: int64
+                  competition:
+                    type: string
+                    enum: [UNSPECIFIED, UNKNOWN, LOW, MEDIUM, HIGH]
+                  competitionIndex:
+                    type: string
+                    format: int64
+                    description: Competition index (0-100)
+                  lowTopOfPageBidMicros:
+                    type: string
+                    format: int64
+                  highTopOfPageBidMicros:
+                    type: string
+                    format: int64
+        nextPageToken:
+          type: string
+        totalSize:
+          type: string
+          format: int64
+
+    GenerateKeywordHistoricalMetricsRequest:
+      type: object
+      required:
+        - keywords
+      properties:
+        keywords:
+          type: array
+          items:
+            type: string
+          description: List of keywords to get historical metrics for
+        language:
+          type: string
+          description: Resource name of the language constant
+          example: "languageConstants/1000"
+        geoTargetConstants:
+          type: array
+          items:
+            type: string
+          example: ["geoTargetConstants/2840"]
+        keywordPlanNetwork:
+          type: string
+          enum: [UNSPECIFIED, UNKNOWN, GOOGLE_SEARCH, GOOGLE_SEARCH_AND_PARTNERS]
+
+    GenerateKeywordHistoricalMetricsResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              keywordMetrics:
+                type: object
+                properties:
+                  avgMonthlySearches:
+                    type: string
+                    format: int64
+                  monthlySearchVolumes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        year:
+                          type: integer
+                        month:
+                          type: string
+                        monthlySearches:
+                          type: string
+                          format: int64
+                  competition:
+                    type: string
+                    enum: [UNSPECIFIED, UNKNOWN, LOW, MEDIUM, HIGH]
+                  competitionIndex:
+                    type: string
+                    format: int64
+                  lowTopOfPageBidMicros:
+                    type: string
+                    format: int64
+                  highTopOfPageBidMicros:
+                    type: string
+                    format: int64
+
+    SuggestGeoTargetConstantsRequest:
+      type: object
+      properties:
+        locale:
+          type: string
+          description: BCP-47 locale code for the response language
+          example: "en"
+        countryCode:
+          type: string
+          description: ISO 3166-1 alpha-2 country code to restrict suggestions
+          example: "US"
+        locationNames:
+          type: object
+          description: Location names to look up
+          properties:
+            names:
+              type: array
+              items:
+                type: string
+        geoTargets:
+          type: object
+          description: Existing resource names to look up (alternative to locationNames)
+          properties:
+            geoTargetConstants:
+              type: array
+              items:
+                type: string
+
+    SuggestGeoTargetConstantsResponse:
+      type: object
+      properties:
+        geoTargetConstantSuggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              locale:
+                type: string
+              reach:
+                type: string
+                format: int64
+                description: Approximate number of users this target reaches
+              searchTerm:
+                type: string
+              geoTargetConstant:
+                type: object
+                properties:
+                  resourceName:
+                    type: string
+                    example: geoTargetConstants/2840
+                  id:
+                    type: string
+                    format: int64
+                  name:
+                    type: string
+                    example: United States
+                  countryCode:
+                    type: string
+                  targetType:
+                    type: string
+                    example: Country
+                  status:
+                    type: string
+                    enum: [UNSPECIFIED, UNKNOWN, ENABLED, REMOVAL_PLANNED]
+                  canonicalName:
+                    type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+            status:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid OAuth 2.0 token or developer token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: 401
+              message: "Request had invalid authentication credentials."
+              status: "UNAUTHENTICATED"
+
+    Forbidden:
+      description: Authenticated user does not have access to the requested resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    BadRequest:
+      description: Invalid GAQL query or request parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: 400
+              message: "Invalid GAQL query syntax."
+              status: "INVALID_ARGUMENT"

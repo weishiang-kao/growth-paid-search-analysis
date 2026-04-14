@@ -1,0 +1,242 @@
+openapi: 3.0.0
+info:
+  title: Google Analytics Data API (GA4)
+  description: Accesses report data in Google Analytics GA4 properties.
+  version: v1beta
+servers:
+  - url: https://analyticsdata.googleapis.com
+
+components:
+  schemas:
+    Dimension:
+      type: object
+      properties:
+        name:
+          type: string
+          description: "Dimension name (e.g. date, sessionSource, sessionMedium, country, city, deviceCategory, pagePath, eventName, landingPage)"
+
+    Metric:
+      type: object
+      properties:
+        name:
+          type: string
+          description: "Metric name (e.g. sessions, activeUsers, newUsers, screenPageViews, eventCount, conversions, bounceRate, averageSessionDuration, engagementRate)"
+
+    DateRange:
+      type: object
+      properties:
+        startDate:
+          type: string
+          description: "YYYY-MM-DD or relative (e.g. 7daysAgo, 30daysAgo, yesterday, today)"
+        endDate:
+          type: string
+          description: "YYYY-MM-DD or relative (e.g. today, yesterday)"
+        name:
+          type: string
+
+    FilterExpression:
+      type: object
+      properties:
+        andGroup:
+          type: object
+          properties:
+            expressions:
+              type: array
+              items:
+                type: object
+        orGroup:
+          type: object
+          properties:
+            expressions:
+              type: array
+              items:
+                type: object
+        filter:
+          type: object
+          properties:
+            fieldName:
+              type: string
+            stringFilter:
+              type: object
+              properties:
+                matchType:
+                  type: string
+                  enum: [EXACT, BEGINS_WITH, ENDS_WITH, CONTAINS, FULL_REGEXP, PARTIAL_REGEXP]
+                value:
+                  type: string
+                caseSensitive:
+                  type: boolean
+
+    OrderBy:
+      type: object
+      properties:
+        metric:
+          type: object
+          properties:
+            metricName:
+              type: string
+        dimension:
+          type: object
+          properties:
+            dimensionName:
+              type: string
+        desc:
+          type: boolean
+
+    RunReportRequest:
+      type: object
+      properties:
+        dimensions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dimension'
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Metric'
+        dateRanges:
+          type: array
+          items:
+            $ref: '#/components/schemas/DateRange'
+        dimensionFilter:
+          $ref: '#/components/schemas/FilterExpression'
+        metricFilter:
+          $ref: '#/components/schemas/FilterExpression'
+        offset:
+          type: string
+        limit:
+          type: string
+        orderBys:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderBy'
+        keepEmptyRows:
+          type: boolean
+        returnPropertyQuota:
+          type: boolean
+
+paths:
+  /v1beta/properties/{propertyId}:runReport:
+    post:
+      operationId: runReport
+      summary: Run a GA4 report
+      description: >
+        Returns a customized report of your Google Analytics event data.
+        Common dimensions: date, sessionSource, sessionMedium, country, city, deviceCategory, pagePath, eventName, landingPage.
+        Common metrics: sessions, activeUsers, newUsers, screenPageViews, eventCount, conversions, bounceRate, averageSessionDuration, engagementRate.
+      tags:
+        - data
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          description: "Numeric GA4 Property ID only (e.g. 323476005)"
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunReportRequest'
+      responses:
+        '200':
+          description: Successful report response
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1beta/properties/{propertyId}:runRealtimeReport:
+    post:
+      operationId: runRealtimeReport
+      summary: Run a GA4 realtime report
+      description: Returns realtime event data for the last 30 minutes.
+      tags:
+        - data
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          description: "Numeric GA4 Property ID only (e.g. 323476005)"
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dimensions:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Dimension'
+                metrics:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Metric'
+                limit:
+                  type: string
+      responses:
+        '200':
+          description: Successful realtime report response
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1beta/properties/{propertyId}:batchRunReports:
+    post:
+      operationId: batchRunReports
+      summary: Batch run multiple GA4 reports
+      description: Returns multiple reports in a single request (up to 5).
+      tags:
+        - data
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          description: "Numeric GA4 Property ID only (e.g. 323476005)"
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requests:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RunReportRequest'
+      responses:
+        '200':
+          description: Successful batch response
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1beta/properties/{propertyId}/metadata:
+    get:
+      operationId: getMetadata
+      summary: Get available dimensions and metrics
+      description: Returns all dimensions and metrics available for a GA4 property.
+      tags:
+        - metadata
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          description: "Numeric GA4 Property ID only (e.g. 323476005)"
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Metadata with all available dimensions and metrics
+          content:
+            application/json:
+              schema:
+                type: object
